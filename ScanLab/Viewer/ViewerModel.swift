@@ -118,9 +118,14 @@ struct ViewerModel {
     var chunks: [ViewerChunk]
     /// A malha inteira (Y-up), guardada para o AR e para as próximas ferramentas.
     var mesh: WorldMesh
+    /// Caixa da malha já alinhada às paredes (no espaço da cena, depois do giro).
     var boundsMin: SIMD3<Float>
     var boundsMax: SIMD3<Float>
     var hasColors: Bool
+    /// Giro em torno do eixo vertical que deixa as paredes paralelas aos eixos
+    /// (`PlanAlignment`). A cena mostra a malha girada por este ângulo; os dados da malha
+    /// e as medidas continuam no sistema de coordenadas original do scan.
+    var alignAngle: Float
 
     var center: SIMD3<Float> {
         return (boundsMin + boundsMax) / 2
@@ -161,7 +166,8 @@ enum ViewerModelLoader {
         progress(0.10, "Montando a malha...")
         var mesh = MeshBuilder.worldMesh(from: anchors)
         mesh.removeUnusedAndInvalid()
-        guard mesh.faceCount > 0, let limits = mesh.bounds() else {
+        let alignAngle = PlanAlignment.wallAngle(mesh: mesh)
+        guard mesh.faceCount > 0, let limits = PlanAlignment.alignedBounds(positions: mesh.positions, angle: alignAngle) else {
             throw ViewerError.emptyMesh
         }
 
@@ -182,12 +188,13 @@ enum ViewerModelLoader {
         }
 
         let seconds = Date().timeIntervalSince(started)
-        AppLog.info(.processing, "Visualizador do scan \(scanID): vértices=\(mesh.vertexCount) faces=\(mesh.faceCount) pedaços=\(chunks.count) cor=\(report != nil ? "sim" : "não") tempo=\(String(format: "%.1f", seconds))s")
+        AppLog.info(.processing, "Visualizador do scan \(scanID): vértices=\(mesh.vertexCount) faces=\(mesh.faceCount) pedaços=\(chunks.count) cor=\(report != nil ? "sim" : "não") alinhamento=\(String(format: "%.1f", alignAngle * 180 / Float.pi)) graus tempo=\(String(format: "%.1f", seconds))s")
         progress(1.0, "Pronto")
         return ViewerModel(chunks: chunks,
                            mesh: mesh,
                            boundsMin: limits.min,
                            boundsMax: limits.max,
-                           hasColors: report != nil)
+                           hasColors: report != nil,
+                           alignAngle: alignAngle)
     }
 }

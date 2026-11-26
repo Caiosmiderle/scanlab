@@ -79,7 +79,11 @@ final class EditorSceneController: NSObject, UIGestureRecognizerDelegate {
     // MARK: - Malha e caixa
 
     /// Primeira carga: põe a malha e uma caixa que envolve tudo.
-    func install(chunks: [ViewerChunk], boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>) {
+    /// - Parameter alignAngle: giro que deixa as paredes paralelas aos eixos. A malha é
+    ///   mostrada girada e a caixa de corte vive nesse espaço alinhado; o corte desfaz o
+    ///   giro ao testar cada face (`MeshCropper.crop(..., yAngle:)`).
+    func install(chunks: [ViewerChunk], boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>, alignAngle: Float) {
+        meshRoot.simdOrientation = simd_quatf(angle: alignAngle, axis: SIMD3<Float>(0, 1, 0))
         limitsMin = boundsMin
         limitsMax = boundsMax
         radius = max(0.5, simd_length(boundsMax - boundsMin) / 2)

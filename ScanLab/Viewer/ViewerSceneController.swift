@@ -90,6 +90,13 @@ final class ViewerSceneController {
             chunk.node.geometry = chunk.geometry(for: mode)
             meshRoot.addChildNode(chunk.node)
         }
+        // Gira a malha (e tudo o que está preso às coordenadas dela: medidas e eixos de
+        // origem) para as paredes ficarem paralelas aos eixos. A grade, a caixa de
+        // dimensões e a câmera usam a caixa já alinhada que veio no modelo.
+        let alignment = simd_quatf(angle: model.alignAngle, axis: SIMD3<Float>(0, 1, 0))
+        meshRoot.simdOrientation = alignment
+        measureRoot.simdOrientation = alignment
+        axesNode.simdOrientation = alignment
         planCutHeight = max(0.5, model.extent.y - 0.4)
         rebuildGrid(model)
         rebuildBox(model)
@@ -465,8 +472,11 @@ final class ViewerSceneController {
         }
         let hits = view.hitTest(point, options: [SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue])
         for hit in hits where hit.node.parent === meshRoot {
+            // O toque vem na cena (girada); medidas e ímã trabalham nas coordenadas da
+            // malha, que são as do scan. A conversão desfaz o giro do alinhamento.
             let world = hit.worldCoordinates
-            let surface = SIMD3<Float>(Float(world.x), Float(world.y), Float(world.z))
+            let scenepoint = SIMD3<Float>(Float(world.x), Float(world.y), Float(world.z))
+            let surface = meshRoot.simdConvertPosition(scenepoint, from: nil)
             if snapDistance > 0,
                let snapped = MeasureMath.nearestVertex(to: surface, positions: model.mesh.positions, maxDistance: snapDistance) {
                 return snapped

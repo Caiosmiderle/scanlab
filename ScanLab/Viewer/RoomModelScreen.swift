@@ -173,14 +173,101 @@ final class RoomModelSceneController {
         for child in modelRoot.childNodes {
             child.removeFromParentNode()
         }
+        modelRoot.simdOrientation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
         // Os nós são movidos da cena lida para a nossa, que já tem câmera e luzes.
         for child in loaded.rootNode.childNodes {
             child.removeFromParentNode()
             modelRoot.addChildNode(child)
         }
         paintByKind()
+        // Gira o modelo para as paredes ficarem paralelas aos eixos: visto de cima ele
+        // aparece "reto", e a caixa de dimensões mede as paredes, não a diagonal.
+        alignAngle = wallAngle()
+        modelRoot.simdOrientation = simd_quatf(angle: alignAngle, axis: SIMD3<Float>(0, 1, 0))
         measureBounds()
         showView(top: false)
+    }
+
+    /// Giro aplicado no último modelo, em radianos (vai para o log).
+    private(set) var alignAngle: Float = 0
+
+    /// Tipo da superfície de um nó, pelo nome dele ou de um nó acima.
+    private func surfaceKind(of node: SCNNode) -> RoomSurfaceKind? {
+        var current: SCNNode? = node
+        while let candidate = current, candidate !== modelRoot {
+            if let name = candidate.name, let kind = RoomSurfaceKind.kind(forName: name) {
+                return kind
+            }
+            current = candidate.parent
+        }
+        return nil
+    }
+
+    /// Ângulo das paredes do modelo, a partir das normais gravadas no arquivo.
+    /// Usa as superfícies reconhecidas como parede; sem nenhuma, usa tudo que é vertical.
+    private func wallAngle() -> Float {
+        var wallDirections: [SIMD2<Float>] = []
+        var otherDirections: [SIMD2<Float>] = []
+        modelRoot.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry else {
+                return
+            }
+            let directions = RoomModelSceneController.horizontalNormals(of: geometry, transform: node.simdWorldTransform, limit: 400)
+            if surfaceKind(of: node) == .wall {
+                wallDirections.append(contentsOf: directions)
+            } else {
+                otherDirections.append(contentsOf: directions)
+            }
+        }
+        let directions = wallDirections.isEmpty ? otherDirections : wallDirections
+        return PlanAlignment.angle(directions: directions, weights: [Float](repeating: 1, count: directions.count))
+    }
+
+    /// Direções horizontais (x, z) das normais quase horizontais de uma geometria, no mundo.
+    /// Lê no máximo `limit` normais por geometria.
+    private static func horizontalNormals(of geometry: SCNGeometry, transform: simd_float4x4, limit: Int) -> [SIMD2<Float>] {
+        guard let source = geometry.sources(for: .normal).first,
+              source.usesFloatComponents,
+              source.bytesPerComponent == 4,
+              source.componentsPerVector >= 3 else {
+            return []
+        }
+        let count = source.vectorCount
+        let stride = source.dataStride > 0 ? source.dataStride : 12
+        let offset = source.dataOffset
+        let step = max(1, count / max(1, limit))
+        var result: [SIMD2<Float>] = []
+        source.data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else {
+                return
+            }
+            var index = 0
+            while index < count {
+                let start = offset + index * stride
+                if start + 12 > raw.count {
+                    break
+                }
+                // Cópia byte a byte: o buffer não tem alinhamento garantido.
+                var x: Float = 0
+                var y: Float = 0
+                var z: Float = 0
+                memcpy(&x, base + start, 4)
+                memcpy(&y, base + start + 4, 4)
+                memcpy(&z, base + start + 8, 4)
+                // Normal é direção: entra com w = 0 para a translação não somar.
+                let rotated = transform * SIMD4<Float>(x, y, z, 0)
+                let world = SIMD3<Float>(rotated.x, rotated.y, rotated.z)
+                let length = simd_length(world)
+                if length.isFinite && length > 1e-6 {
+                    let unit = world / length
+                    if abs(unit.y) < 0.35 {
+                        result.append(SIMD2<Float>(unit.x, unit.z))
+                    }
+                }
+                index += step
+            }
+        }
+        return result
     }
 
     /// Pinta cada superfície pela cor do seu tipo e troca o material por um que reage à luz.
@@ -192,18 +279,10 @@ final class RoomModelSceneController {
             guard let geometry = node.geometry else {
                 return
             }
-            var kind: RoomSurfaceKind? = nil
-            var current: SCNNode? = node
-            while kind == nil, let candidate = current, candidate !== modelRoot {
-                if let name = candidate.name {
-                    kind = RoomSurfaceKind.kind(forName: name)
-                    if names.count < 25 && !names.contains(name) {
-                        names.append(name)
-                    }
-                }
-                current = candidate.parent
+            if let name = node.name, names.count < 25, !names.contains(name) {
+                names.append(name)
             }
-            let resolved = kind ?? .other
+            let resolved = surfaceKind(of: node) ?? .other
             kinds.insert(resolved.title)
 
             var materials: [SCNMaterial] = []
@@ -512,7 +591,7 @@ struct RoomModelScreen: View {
                     dimensionsText = controller.dimensionsText
                     legend = controller.foundKinds
                     isLoading = false
-                    AppLog.info(.app, "Modelo do cômodo aberto: \(url.lastPathComponent) dimensões=\(dimensionsText)")
+                    AppLog.info(.app, "Modelo do cômodo aberto: \(url.lastPathComponent) dimensões=\(dimensionsText) alinhamento=\(String(format: "%.1f", controller.alignAngle * 180 / Float.pi)) graus")
                 }
             } catch {
                 let text = error.localizedDescription

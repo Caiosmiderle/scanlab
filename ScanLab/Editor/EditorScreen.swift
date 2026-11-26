@@ -27,9 +27,12 @@ struct EditorSceneViewContainer: UIViewRepresentable {
 /// Malha pronta para a cena do editor.
 struct EditorMesh {
     var chunks: [ViewerChunk]
+    /// Caixa da malha já alinhada às paredes.
     var boundsMin: SIMD3<Float>
     var boundsMax: SIMD3<Float>
     var faceCount: Int
+    /// Giro que alinha as paredes aos eixos (`PlanAlignment`).
+    var alignAngle: Float
 }
 
 enum EditorError: Error, LocalizedError {
@@ -68,6 +71,8 @@ struct EditorScreen: View {
 
     /// Blocos da malha no estado atual da edição.
     @State private var anchors: [MeshAnchorData] = []
+    /// Giro que alinha as paredes aos eixos; a caixa de corte é desenhada nesse espaço.
+    @State private var alignAngle: Float = 0
     @State private var undoStack: [[MeshAnchorData]] = []
     @State private var redoStack: [[MeshAnchorData]] = []
     @State private var faceCount = 0
@@ -372,10 +377,14 @@ struct EditorScreen: View {
     // MARK: - Malha
 
     /// Monta a malha para a cena. Síncrono e pesado: fora da thread principal.
-    private static func buildMesh(_ anchors: [MeshAnchorData]) throws -> EditorMesh {
+    /// - Parameter alignAngle: ângulo de alinhamento já conhecido. Na primeira carga é
+    ///   `nil` e ele é calculado; depois de um corte, o mesmo ângulo é reaproveitado para a
+    ///   caixa não "girar" a cada edição.
+    private static func buildMesh(_ anchors: [MeshAnchorData], alignAngle knownAngle: Float? = nil) throws -> EditorMesh {
         var mesh = MeshBuilder.worldMesh(from: anchors)
         mesh.removeUnusedAndInvalid()
-        guard mesh.faceCount > 0, let limits = mesh.bounds() else {
+        let alignAngle = knownAngle ?? PlanAlignment.wallAngle(mesh: mesh)
+        guard mesh.faceCount > 0, let limits = PlanAlignment.alignedBounds(positions: mesh.positions, angle: alignAngle) else {
             throw EditorError.emptyMesh
         }
         // O editor mostra a malha cinza (sem cor) para abrir e atualizar rápido.
@@ -385,7 +394,7 @@ struct EditorScreen: View {
         for piece in pieces {
             chunks.append(ViewerChunk(mesh: piece))
         }
-        return EditorMesh(chunks: chunks, boundsMin: limits.min, boundsMax: limits.max, faceCount: mesh.faceCount)
+        return EditorMesh(chunks: chunks, boundsMin: limits.min, boundsMax: limits.max, faceCount: mesh.faceCount, alignAngle: alignAngle)
     }
 
     private func load() {
@@ -401,7 +410,8 @@ struct EditorScreen: View {
                     anchors = loaded
                     faceCount = built.faceCount
                     originalFaceCount = built.faceCount
-                    controller.install(chunks: built.chunks, boundsMin: built.boundsMin, boundsMax: built.boundsMax)
+                    alignAngle = built.alignAngle
+                    controller.install(chunks: built.chunks, boundsMin: built.boundsMin, boundsMax: built.boundsMax, alignAngle: built.alignAngle)
                     boxMin = controller.boxMin
                     boxMax = controller.boxMax
                     let range = controller.sliderRange
@@ -423,9 +433,10 @@ struct EditorScreen: View {
     /// Mostra um novo estado da malha (depois de cortar, desfazer ou refazer).
     private func apply(_ newAnchors: [MeshAnchorData], onSuccess: @escaping () -> Void) {
         isWorking = true
+        let angle = alignAngle
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let built = try EditorScreen.buildMesh(newAnchors)
+                let built = try EditorScreen.buildMesh(newAnchors, alignAngle: angle)
                 DispatchQueue.main.async {
                     onSuccess()
                     anchors = newAnchors
@@ -447,10 +458,11 @@ struct EditorScreen: View {
         let current = anchors
         let lower = boxMin
         let upper = boxMax
+        let angle = alignAngle
         isWorking = true
         notice = nil
         DispatchQueue.global(qos: .userInitiated).async {
-            let cropped = MeshCropper.crop(anchors: current, boxMin: lower, boxMax: upper, removeInside: removeInside)
+            let cropped = MeshCropper.crop(anchors: current, boxMin: lower, boxMax: upper, removeInside: removeInside, yAngle: angle)
             let before = MeshCropper.faceCount(current)
             let after = MeshCropper.faceCount(cropped)
             DispatchQueue.main.async {
