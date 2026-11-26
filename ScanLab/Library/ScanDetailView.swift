@@ -174,6 +174,12 @@ struct ScanDetailView: View {
     /// Item do RoomPlan: não há malha para exportar, só as medidas dos cômodos.
     private func roomSection(_ scan: ScanMeta) -> some View {
         Section {
+            NavigationLink {
+                RoomModelScreen(scanID: scan.id, scanName: scan.name)
+            } label: {
+                Label("Ver modelo 3D", systemImage: "cube.transparent")
+                    .font(.headline)
+            }
             infoRow("Data", scan.createdAt.formatted(date: .abbreviated, time: .shortened))
             ForEach(scan.rooms ?? [], id: \.name) { summary in
                 RoomSummaryRow(summary: summary)

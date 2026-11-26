@@ -128,6 +128,11 @@ O que é gravado em `Documents/Scans/<id>/`:
 | `outputs/comodo-N-parametrico.usdz` | modelo 3D em caixas simples, mais fácil de editar |
 | `outputs/apartamento-<id>.usdz` | todos os cômodos juntos (quando há mais de um) |
 
+Na Biblioteca, o item do cômodo tem **Ver modelo 3D**: mostra o USDZ dentro do app, com
+girar, deslizar e aproximar (dedo ou Pencil), vista 3D e de cima, dimensões aproximadas,
+**Ver em AR** e compartilhar. Com vários cômodos, dá para alternar entre "Todos os
+cômodos" e cada um (em malha ou em caixas).
+
 A área vem do contorno do piso que o RoomPlan entrega; se não houver, do polígono
 formado pelas paredes; se as paredes não fecharem, a planta mostra só as cotas.
 
