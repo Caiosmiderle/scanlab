@@ -109,7 +109,7 @@ struct CaptureView: View {
         .font((isCompact ? Font.footnote : Font.callout).monospacedDigit())
         .padding(.horizontal, isCompact ? 12 : 16)
         .padding(.vertical, isCompact ? 8 : 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .scanPanel(cornerRadius: 18)
     }
 
     private func hudItem(icon: String, text: String, label: String, highlighted: Bool = false) -> some View {
@@ -162,7 +162,7 @@ struct CaptureView: View {
         }
         .padding(isCompact ? 18 : 24)
         .frame(maxWidth: 520)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .scanPanel(cornerRadius: 20)
     }
 
     private var statusBanner: some View {
@@ -177,7 +177,7 @@ struct CaptureView: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .scanPanel(cornerRadius: 18)
     }
 
     private var savingCard: some View {
@@ -191,7 +191,7 @@ struct CaptureView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(24)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .scanPanel(cornerRadius: 20)
     }
 
     // MARK: - Controles

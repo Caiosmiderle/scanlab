@@ -79,7 +79,7 @@ struct ScanViewerScreen: View {
                                 .font(.callout)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                                .scanPanel(cornerRadius: 12)
                         }
                         measurePanel
                     } else {
@@ -210,7 +210,7 @@ struct ScanViewerScreen: View {
                 .font(.callout)
         }
         .padding(24)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .scanPanel(cornerRadius: 20)
     }
 
     // MARK: - Controles de cima
@@ -266,7 +266,7 @@ struct ScanViewerScreen: View {
             }
         }
         .padding(8)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .scanPanel(cornerRadius: 14)
     }
 
     private var regularTopControls: some View {
@@ -307,7 +307,7 @@ struct ScanViewerScreen: View {
             }
         }
         .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .scanPanel(cornerRadius: 16)
     }
 
     private func viewButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -336,7 +336,7 @@ struct ScanViewerScreen: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .scanPanel(cornerRadius: 12)
 
             if let notice = notice {
                 Text(notice)
@@ -344,7 +344,7 @@ struct ScanViewerScreen: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .scanPanel(cornerRadius: 12)
             }
         }
     }
@@ -373,7 +373,7 @@ struct ScanViewerScreen: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .scanPanel(cornerRadius: 14)
         } else {
             regularPlanControls
         }
@@ -398,7 +398,7 @@ struct ScanViewerScreen: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .scanPanel(cornerRadius: 14)
     }
 
     private var walkControls: some View {
@@ -425,7 +425,7 @@ struct ScanViewerScreen: View {
                 .buttonStyle(.borderedProminent)
             }
             .padding(isCompact ? 10 : 12)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .scanPanel(cornerRadius: 14)
         }
     }
 
@@ -522,7 +522,7 @@ struct ScanViewerScreen: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .scanPanel(cornerRadius: 16)
     }
 
     private func barLabel(_ title: String, icon: String) -> some View {
@@ -619,7 +619,7 @@ struct ScanViewerScreen: View {
         }
         .padding(12)
         .frame(maxWidth: 720)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .scanPanel(cornerRadius: 16)
     }
 
     private var measureInstruction: String {

@@ -102,9 +102,14 @@ final class ViewerChunk {
             material.diffuse.contents = UIColor.white
             material.lightingModel = .constant
         case .wireframe:
-            material.diffuse.contents = UIColor(red: 0.45, green: 0.85, blue: 1.0, alpha: 1)
+            // Linhas semitransparentes e sem esconder umas às outras: numa malha densa,
+            // linhas opacas viravam um bloco de uma cor só, sem noção de volume. Assim as
+            // regiões com mais arestas sobrepostas (quinas, móveis) aparecem mais fortes.
+            material.diffuse.contents = UIColor(red: 0.40, green: 0.80, blue: 1.0, alpha: 0.28)
             material.lightingModel = .constant
             material.fillMode = .lines
+            material.writesToDepthBuffer = false
+            material.blendMode = .add
         }
 
         let geometry = SCNGeometry(sources: sources, elements: [element])

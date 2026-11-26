@@ -140,7 +140,7 @@ private struct RoomScanSupportedView: View {
         }
         .padding(24)
         .frame(maxWidth: 560)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .scanPanel(cornerRadius: 20)
     }
 
     private func progressCard(_ text: String) -> some View {
@@ -150,7 +150,7 @@ private struct RoomScanSupportedView: View {
                 .font(.callout)
         }
         .padding(24)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .scanPanel(cornerRadius: 20)
     }
 
     private var reviewCard: some View {
@@ -184,7 +184,7 @@ private struct RoomScanSupportedView: View {
         }
         .padding(20)
         .frame(maxWidth: 640)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .scanPanel(cornerRadius: 20)
     }
 
     private var roomList: some View {

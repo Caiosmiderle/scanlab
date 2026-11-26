@@ -150,6 +150,7 @@ final class ViewerSceneController {
             return
         }
         projection = newProjection
+        boxNode.childNode(withName: ViewerSceneController.heightLabelName, recursively: false)?.isHidden = (newProjection == .plan)
         let camera = activeCamera.camera ?? SCNCamera()
         activeCamera.camera = camera
         let controller = view.defaultCameraController
@@ -168,7 +169,8 @@ final class ViewerSceneController {
             show(.isometric)
         case .plan:
             camera.usesOrthographicProjection = true
-            camera.orthographicScale = Double(max(model.extent.x, model.extent.z) / 2 * 1.1)
+            // Margem de 30%: os controles de baixo (corte e salvar) não cobrem o modelo.
+            camera.orthographicScale = Double(max(model.extent.x, model.extent.z) / 2 * 1.3)
             camera.zNear = 0.001
             // No modo Planta o arrasto desliza a vista em vez de girar.
             controller.interactionMode = .truck
@@ -273,6 +275,9 @@ final class ViewerSceneController {
         isWalking = true
         view.allowsCameraControl = false
         lookPan?.isEnabled = true
+        // Fundo claro, cor de céu nublado: onde o LiDAR não captou nada (vidro de janela,
+        // espelho) aparece "luz lá fora" em vez de um buraco preto.
+        view.backgroundColor = UIColor(red: 0.80, green: 0.85, blue: 0.90, alpha: 1)
 
         let camera = cameraNode.camera ?? SCNCamera()
         camera.usesOrthographicProjection = false
@@ -304,6 +309,7 @@ final class ViewerSceneController {
         walkTimer?.invalidate()
         walkTimer = nil
         lookPan?.isEnabled = false
+        view.backgroundColor = UIColor(white: 0.07, alpha: 1)
         cameraNode.camera?.fieldOfView = 60
         view.allowsCameraControl = true
         view.pointOfView = cameraNode
@@ -410,17 +416,25 @@ final class ViewerSceneController {
 
         // Rótulos: largura (X) e comprimento (Z) nas arestas de baixo, altura (Y) numa quina.
         let extent = model.extent
-        let labelHeight = max(0.08, model.radius * 0.035)
+        // Letras maiores: com 3,5% do tamanho do modelo os números ficavam ilegíveis de longe.
+        let labelHeight = max(0.12, model.radius * 0.06)
         addLabel("\(FloorPlanSVG.formatMeters(extent.x)) m",
                  at: SIMD3<Float>((a.x + b.x) / 2, a.y, b.z), height: labelHeight, color: color)
         addLabel("\(FloorPlanSVG.formatMeters(extent.z)) m",
                  at: SIMD3<Float>(b.x, a.y, (a.z + b.z) / 2), height: labelHeight, color: color)
         addLabel("\(FloorPlanSVG.formatMeters(extent.y)) m",
-                 at: SIMD3<Float>(b.x, (a.y + b.y) / 2, b.z), height: labelHeight, color: color)
+                 at: SIMD3<Float>(b.x, (a.y + b.y) / 2, b.z), height: labelHeight, color: color,
+                 name: ViewerSceneController.heightLabelName)
     }
 
-    private func addLabel(_ string: String, at position: SIMD3<Float>, height: Float, color: UIColor) {
-        boxNode.addChildNode(ViewerSceneController.labelNode(string, at: position, height: height, color: color))
+    /// Nome do rótulo da altura da caixa, escondido na vista de planta (de cima a altura
+    /// não tem onde ser lida e o rótulo só atrapalhava no canto).
+    private static let heightLabelName = "rotulo-altura"
+
+    private func addLabel(_ string: String, at position: SIMD3<Float>, height: Float, color: UIColor, name: String? = nil) {
+        let node = ViewerSceneController.labelNode(string, at: position, height: height, color: color)
+        node.name = name
+        boxNode.addChildNode(node)
     }
 
     /// Texto que fica sempre de frente para a câmera.

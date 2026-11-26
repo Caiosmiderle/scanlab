@@ -441,13 +441,13 @@ struct RoomModelScreen: View {
                     if isLoading {
                         ProgressView("Abrindo o modelo...")
                             .padding(16)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                            .scanPanel(cornerRadius: 14)
                     }
                     if let errorText = errorText {
                         Label(errorText, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
                             .padding(12)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                            .scanPanel(cornerRadius: 12)
                     }
                     bottomBar
                 }
@@ -493,7 +493,7 @@ struct RoomModelScreen: View {
             }
             .padding(6)
         }
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .scanPanel(cornerRadius: 14)
     }
 
     private var bottomBar: some View {
@@ -532,7 +532,7 @@ struct RoomModelScreen: View {
             }
         }
         .padding(isCompact ? 8 : 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .scanPanel(cornerRadius: 16)
     }
 
     private var legendRow: some View {

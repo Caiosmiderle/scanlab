@@ -101,7 +101,7 @@ struct EditorScreen: View {
             if isLoading {
                 ProgressView("Abrindo a malha...")
                     .padding(24)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .scanPanel(cornerRadius: 20)
             } else if let loadError = loadError {
                 ContentUnavailableView("Não foi possível abrir o editor",
                                        systemImage: "exclamationmark.triangle",
@@ -115,7 +115,7 @@ struct EditorScreen: View {
                             .font(.callout)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                            .scanPanel(cornerRadius: 12)
                     }
                     editPanel
                 }
@@ -195,7 +195,7 @@ struct EditorScreen: View {
                 .hoverEffect(.highlight)
         }
         .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .scanPanel(cornerRadius: 16)
     }
 
     private func viewButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -262,7 +262,7 @@ struct EditorScreen: View {
         }
         .padding(14)
         .frame(maxWidth: 760)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .scanPanel(cornerRadius: 16)
     }
 
     private var faceCountText: some View {
