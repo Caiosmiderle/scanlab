@@ -15,10 +15,14 @@ public enum MeshCropper {
 
     /// Remove as faces cujo centro está dentro da caixa (`removeInside`) ou fora dela.
     /// A caixa é dada no mundo (Y-up). Blocos que ficam sem nenhuma face são descartados.
+    /// - Parameter yAngle: se a caixa foi desenhada com o modelo alinhado às paredes,
+    ///   o ângulo desse alinhamento (`PlanAlignment`); o centro de cada face é girado por
+    ///   ele antes do teste.
     public static func crop(anchors: [MeshAnchorData],
                             boxMin: SIMD3<Float>,
                             boxMax: SIMD3<Float>,
-                            removeInside: Bool) -> [MeshAnchorData] {
+                            removeInside: Bool,
+                            yAngle: Float = 0) -> [MeshAnchorData] {
         var result: [MeshAnchorData] = []
         result.reserveCapacity(anchors.count)
 
@@ -41,7 +45,7 @@ public enum MeshCropper {
                 let ia = Int(anchor.indices[face * 3])
                 let ib = Int(anchor.indices[face * 3 + 1])
                 let ic = Int(anchor.indices[face * 3 + 2])
-                let center = (world(ia) + world(ib) + world(ic)) / 3
+                let center = PlanAlignment.rotate((world(ia) + world(ib) + world(ic)) / 3, angle: yAngle)
                 let inside = isInside(center, boxMin: boxMin, boxMax: boxMax)
                 if inside == removeInside {
                     continue
