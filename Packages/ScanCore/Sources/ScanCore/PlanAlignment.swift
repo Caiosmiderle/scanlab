@@ -107,6 +107,25 @@ public enum PlanAlignment {
         return angle(directions: verticalDirections, weights: verticalWeights)
     }
 
+    /// Gira um ponto da planta (x, z) pelo mesmo giro de `rotate`.
+    public static func rotate(_ point: SIMD2<Float>, angle: Float) -> SIMD2<Float> {
+        let turned = rotate(SIMD3<Float>(point.x, 0, point.y), angle: angle)
+        return SIMD2<Float>(turned.x, turned.z)
+    }
+
+    /// Ângulo das paredes de uma planta do RoomPlan. Cada parede vota com o seu comprimento.
+    public static func wallAngle(rooms: [PlanRoom]) -> Float {
+        var directions: [SIMD2<Float>] = []
+        var weights: [Float] = []
+        for room in rooms {
+            for wall in room.walls {
+                directions.append(wall.end - wall.start)
+                weights.append(wall.length)
+            }
+        }
+        return angle(directions: directions, weights: weights)
+    }
+
     /// Caixa que envolve os pontos depois de girados pelo ângulo dado.
     /// - Parameter positions: 3 floats por ponto.
     public static func alignedBounds(positions: [Float], angle: Float) -> (min: SIMD3<Float>, max: SIMD3<Float>)? {
@@ -128,5 +147,70 @@ public enum PlanAlignment {
             return nil
         }
         return (lower, upper)
+    }
+}
+
+extension WorldMesh {
+    /// Gira a malha inteira (posições e normais) em torno do eixo vertical (Y), no lugar.
+    /// Usado para exportar alinhado às paredes; chamar com a malha ainda em Y-up.
+    public mutating func rotateAboutVertical(angle: Float) {
+        if angle == 0 {
+            return
+        }
+        var offset = 0
+        while offset + 2 < positions.count {
+            let p = PlanAlignment.rotate(SIMD3<Float>(positions[offset], positions[offset + 1], positions[offset + 2]), angle: angle)
+            positions[offset] = p.x
+            positions[offset + 1] = p.y
+            positions[offset + 2] = p.z
+            if offset + 2 < normals.count {
+                let n = PlanAlignment.rotate(SIMD3<Float>(normals[offset], normals[offset + 1], normals[offset + 2]), angle: angle)
+                normals[offset] = n.x
+                normals[offset + 1] = n.y
+                normals[offset + 2] = n.z
+            }
+            offset += 3
+        }
+    }
+}
+
+extension TexturedMesh {
+    /// Mesmo giro de `WorldMesh.rotateAboutVertical`. As coordenadas de textura não mudam.
+    public mutating func rotateAboutVertical(angle: Float) {
+        if angle == 0 {
+            return
+        }
+        var offset = 0
+        while offset + 2 < positions.count {
+            let p = PlanAlignment.rotate(SIMD3<Float>(positions[offset], positions[offset + 1], positions[offset + 2]), angle: angle)
+            positions[offset] = p.x
+            positions[offset + 1] = p.y
+            positions[offset + 2] = p.z
+            if offset + 2 < normals.count {
+                let n = PlanAlignment.rotate(SIMD3<Float>(normals[offset], normals[offset + 1], normals[offset + 2]), angle: angle)
+                normals[offset] = n.x
+                normals[offset + 1] = n.y
+                normals[offset + 2] = n.z
+            }
+            offset += 3
+        }
+    }
+}
+
+extension PlanRoom {
+    /// A mesma planta girada em torno do eixo vertical (paredes, aberturas e piso).
+    public func rotated(angle: Float) -> PlanRoom {
+        if angle == 0 {
+            return self
+        }
+        func turn(_ segment: PlanSegment) -> PlanSegment {
+            return PlanSegment(start: PlanAlignment.rotate(segment.start, angle: angle),
+                               end: PlanAlignment.rotate(segment.end, angle: angle))
+        }
+        var copy = self
+        copy.walls = walls.map { turn($0) }
+        copy.openings = openings.map { PlanOpening(kind: $0.kind, segment: turn($0.segment)) }
+        copy.floorPolygon = floorPolygon.map { PlanAlignment.rotate($0, angle: angle) }
+        return copy
     }
 }

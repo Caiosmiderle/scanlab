@@ -122,3 +122,63 @@ final class PlanAlignmentTests: XCTestCase {
         XCTAssertEqual(MeshCropper.faceCount(unrotated), 2)
     }
 }
+
+final class AlignedExportTests: XCTestCase {
+
+    func testMeshRotationTurnsPositionsAndNormals() {
+        var mesh = MeshBuilder.worldMesh(from: [TestMeshes.triangleAnchor()])
+        let quarter = Float.pi / 2
+        mesh.rotateAboutVertical(angle: quarter)
+        // (1, 0, 0) a 0 grau passa a apontar para -90 graus: (0, 0, -1).
+        XCTAssertEqual(mesh.positions[3], 0, accuracy: 1e-5)
+        XCTAssertEqual(mesh.positions[5], -1, accuracy: 1e-5)
+        // A normal +Z (90 graus) passa a 0 grau: +X.
+        XCTAssertEqual(mesh.normals[0], 1, accuracy: 1e-5)
+        XCTAssertEqual(mesh.normals[2], 0, accuracy: 1e-5)
+        // A altura não muda.
+        XCTAssertEqual(mesh.positions[7], 1)
+    }
+
+    func testZeroAngleChangesNothing() {
+        let original = MeshBuilder.worldMesh(from: [TestMeshes.quadAnchor()])
+        var mesh = original
+        mesh.rotateAboutVertical(angle: 0)
+        XCTAssertEqual(mesh.positions, original.positions)
+    }
+
+    func testTexturedMeshRotationKeepsUVs() {
+        var mesh = TexturedMesh(positions: [1, 2, 0], normals: [1, 0, 0], uvs: [0.3, 0.7], indices: [])
+        mesh.rotateAboutVertical(angle: Float.pi)
+        XCTAssertEqual(mesh.positions[0], -1, accuracy: 1e-5)
+        XCTAssertEqual(mesh.positions[1], 2)
+        XCTAssertEqual(mesh.normals[0], -1, accuracy: 1e-5)
+        XCTAssertEqual(mesh.uvs, [0.3, 0.7])
+    }
+
+    func testPlanAngleAndRotation() throws {
+        // Cômodo 4 x 3 com as paredes giradas 20 graus.
+        let turn = -20 * Float.pi / 180
+        let corners = [SIMD2<Float>(0, 0), SIMD2<Float>(4, 0), SIMD2<Float>(4, 3), SIMD2<Float>(0, 3)].map {
+            PlanAlignment.rotate($0, angle: turn)
+        }
+        var walls: [PlanSegment] = []
+        for index in 0..<4 {
+            walls.append(PlanSegment(start: corners[index], end: corners[(index + 1) % 4]))
+        }
+        let room = PlanRoom(name: "Sala", walls: walls,
+                            openings: [PlanOpening(kind: .door, segment: walls[0])],
+                            floorPolygon: corners)
+
+        let angle = PlanAlignment.wallAngle(rooms: [room])
+        XCTAssertEqual(angle * 180 / Float.pi, 20, accuracy: 0.01)
+
+        let aligned = room.rotated(angle: angle)
+        // Depois de alinhar, a primeira parede fica paralela a X, com 4 m.
+        XCTAssertEqual(aligned.walls[0].start.y, aligned.walls[0].end.y, accuracy: 1e-4)
+        XCTAssertEqual(abs(aligned.walls[0].end.x - aligned.walls[0].start.x), 4, accuracy: 1e-4)
+        // Área e perímetro não mudam com o giro.
+        XCTAssertEqual(try XCTUnwrap(aligned.area), 12, accuracy: 1e-3)
+        XCTAssertEqual(aligned.perimeter, 14, accuracy: 1e-3)
+        XCTAssertEqual(aligned.openings[0].segment, aligned.walls[0])
+    }
+}
