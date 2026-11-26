@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import QuickLook
 import ScanCore
 
 /// Visualizador 3D de um scan (marco M5).
@@ -150,10 +151,8 @@ struct ScanViewerScreen: View {
         } message: {
             Text("O bruto e todos os arquivos exportados serão apagados do aparelho.")
         }
-        .sheet(item: $previewRequest) { request in
-            QuickLookPreview(url: request.url)
-                .ignoresSafeArea()
-        }
+        // Quick Look em tela cheia, com o botão "OK" do próprio sistema para sair do AR.
+        .quickLookPreview(PreviewRequest.urlBinding($previewRequest))
         .sheet(item: $shareRequest) { request in
             ActivityView(urls: request.urls)
                 .presentationDetents([.medium, .large])

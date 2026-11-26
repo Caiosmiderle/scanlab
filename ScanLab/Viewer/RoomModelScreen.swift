@@ -1,6 +1,7 @@
 import SwiftUI
 import SceneKit
 import UIKit
+import QuickLook
 import ScanCore
 
 /// Um modelo 3D de cômodo gravado pelo RoomPlan (arquivo `.usdz` em `outputs/`).
@@ -40,28 +41,119 @@ struct RoomModelFile: Identifiable, Hashable {
     }
 }
 
+/// Tipo de superfície do modelo do RoomPlan, deduzido pelo nome do nó no arquivo.
+enum RoomSurfaceKind: CaseIterable {
+    case wall
+    case floor
+    case door
+    case window
+    case furniture
+    case other
+
+    var title: String {
+        switch self {
+        case .wall: return "Parede"
+        case .floor: return "Piso"
+        case .door: return "Porta"
+        case .window: return "Janela"
+        case .furniture: return "Móveis"
+        case .other: return "Outros"
+        }
+    }
+
+    var color: UIColor {
+        switch self {
+        case .wall: return UIColor(red: 0.90, green: 0.88, blue: 0.84, alpha: 1)
+        case .floor: return UIColor(red: 0.60, green: 0.47, blue: 0.35, alpha: 1)
+        case .door: return UIColor(red: 0.74, green: 0.42, blue: 0.16, alpha: 1)
+        case .window: return UIColor(red: 0.42, green: 0.66, blue: 0.88, alpha: 1)
+        case .furniture: return UIColor(red: 0.45, green: 0.53, blue: 0.62, alpha: 1)
+        case .other: return UIColor(red: 0.78, green: 0.78, blue: 0.78, alpha: 1)
+        }
+    }
+
+    /// Palavras que aparecem nos nomes dos nós exportados pelo RoomPlan
+    /// (por exemplo "Wall3", "Floor0", "Door1", "Storage2").
+    static func kind(forName name: String) -> RoomSurfaceKind? {
+        let lower = name.lowercased()
+        if lower.contains("wall") {
+            return .wall
+        }
+        if lower.contains("floor") {
+            return .floor
+        }
+        if lower.contains("door") {
+            return .door
+        }
+        if lower.contains("window") {
+            return .window
+        }
+        let furnitureWords = ["storage", "table", "chair", "sofa", "bed", "refrigerator", "stove", "oven",
+                              "sink", "toilet", "bathtub", "dishwasher", "washer", "dryer", "fireplace",
+                              "television", "stairs", "object"]
+        for word in furnitureWords where lower.contains(word) {
+            return .furniture
+        }
+        return nil
+    }
+}
+
 /// Dono da cena do modelo do cômodo. Métodos na thread principal.
 final class RoomModelSceneController {
     let scene = SCNScene()
     private weak var view: SCNView?
     private let modelRoot = SCNNode()
     private let cameraNode = SCNNode()
+    private let keyLightNode = SCNNode()
     private var boundsMin = SIMD3<Float>(-1, 0, -1)
     private var boundsMax = SIMD3<Float>(1, 2.5, 1)
+
+    /// Tipos de superfície encontrados no último modelo (para a legenda).
+    private(set) var foundKinds: [RoomSurfaceKind] = []
+
+    /// Campo de visão vertical da câmera, em graus.
+    private static let fieldOfView: Float = 55
 
     init() {
         let camera = SCNCamera()
         camera.zNear = 0.02
         camera.zFar = 200
-        camera.fieldOfView = 55
+        camera.fieldOfView = CGFloat(RoomModelSceneController.fieldOfView)
+        // Escurece cantos e encontros entre parede e piso (oclusão de ambiente na tela).
+        // É o que mais ajuda a ler o volume de um modelo todo claro.
+        camera.screenSpaceAmbientOcclusionIntensity = 1.4
+        camera.screenSpaceAmbientOcclusionRadius = 0.35
         cameraNode.camera = camera
         scene.rootNode.addChildNode(cameraNode)
         scene.rootNode.addChildNode(modelRoot)
 
-        // Luz ambiente para as paredes não ficarem pretas no lado oposto ao da luz padrão.
+        // Iluminação de "fim de tarde": uma luz forte vinda de cima e de lado, com sombra,
+        // mais uma luz fraca do lado oposto e uma luz ambiente baixa. Faces viradas para
+        // lados diferentes ficam com tons diferentes, e as paredes projetam sombra no piso.
+        let key = SCNLight()
+        key.type = .directional
+        key.intensity = 950
+        key.castsShadow = true
+        key.shadowMode = .deferred
+        key.shadowSampleCount = 8
+        key.shadowRadius = 4
+        key.shadowColor = UIColor(white: 0, alpha: 0.45)
+        key.automaticallyAdjustsShadowProjection = true
+        keyLightNode.light = key
+        keyLightNode.simdEulerAngles = SIMD3<Float>(-1.0, 0.6, 0)
+        scene.rootNode.addChildNode(keyLightNode)
+
+        let fill = SCNLight()
+        fill.type = .directional
+        fill.intensity = 280
+        let fillNode = SCNNode()
+        fillNode.light = fill
+        fillNode.simdEulerAngles = SIMD3<Float>(-0.5, -2.4, 0)
+        scene.rootNode.addChildNode(fillNode)
+
         let ambient = SCNLight()
         ambient.type = .ambient
-        ambient.intensity = 450
+        ambient.intensity = 220
         let ambientNode = SCNNode()
         ambientNode.light = ambient
         scene.rootNode.addChildNode(ambientNode)
@@ -81,21 +173,55 @@ final class RoomModelSceneController {
         for child in modelRoot.childNodes {
             child.removeFromParentNode()
         }
-        // Os nós são movidos da cena lida para a nossa, que já tem câmera e luz.
+        // Os nós são movidos da cena lida para a nossa, que já tem câmera e luzes.
         for child in loaded.rootNode.childNodes {
             child.removeFromParentNode()
             modelRoot.addChildNode(child)
         }
-        // Quem olha de fora de um cômodo vê as paredes por trás: desenha os dois lados.
-        modelRoot.enumerateHierarchy { node, _ in
-            if let materials = node.geometry?.materials {
-                for material in materials {
-                    material.isDoubleSided = true
-                }
-            }
-        }
+        paintByKind()
         measureBounds()
         showView(top: false)
+    }
+
+    /// Pinta cada superfície pela cor do seu tipo e troca o material por um que reage à luz.
+    /// O tipo vem do nome do nó ou de um dos nós acima dele no arquivo.
+    private func paintByKind() {
+        var kinds: Set<String> = []
+        var names: [String] = []
+        modelRoot.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry else {
+                return
+            }
+            var kind: RoomSurfaceKind? = nil
+            var current: SCNNode? = node
+            while kind == nil, let candidate = current, candidate !== modelRoot {
+                if let name = candidate.name {
+                    kind = RoomSurfaceKind.kind(forName: name)
+                    if names.count < 25 && !names.contains(name) {
+                        names.append(name)
+                    }
+                }
+                current = candidate.parent
+            }
+            let resolved = kind ?? .other
+            kinds.insert(resolved.title)
+
+            var materials: [SCNMaterial] = []
+            for _ in 0..<max(1, geometry.materials.count) {
+                let material = SCNMaterial()
+                material.diffuse.contents = resolved.color
+                material.lightingModel = .lambert
+                material.isDoubleSided = true
+                if resolved == .window {
+                    material.transparency = 0.55
+                }
+                materials.append(material)
+            }
+            geometry.materials = materials
+        }
+        foundKinds = RoomSurfaceKind.allCases.filter { kinds.contains($0.title) }
+        // Os nomes vão para o log para dar para ajustar as palavras se algum tipo não for reconhecido.
+        AppLog.info(.app, "Modelo do cômodo: tipos=\(foundKinds.map { $0.title }.joined(separator: ",")) nomes=\(names.joined(separator: ","))")
     }
 
     /// Caixa que envolve todas as geometrias do modelo, no mundo.
@@ -142,13 +268,25 @@ final class RoomModelSceneController {
     }
 
     /// Vista de cima (como uma planta) ou vista 3D de canto.
+    ///
+    /// A distância da câmera é calculada para o modelo caber na tela inteira, olhando o
+    /// campo de visão na vertical e na horizontal. Com o iPhone em pé a tela é estreita, e
+    /// é a largura que limita; antes o modelo ficava cortado dos lados.
     func showView(top: Bool) {
         guard let view = view else {
             return
         }
         let center = (boundsMin + boundsMax) / 2
-        let radius = max(1, simd_length(boundsMax - boundsMin) / 2)
-        let distance = radius * 2.3
+        let radius = max(0.5, simd_length(boundsMax - boundsMin) / 2)
+
+        let width = Float(max(1, view.bounds.width))
+        let height = Float(max(1, view.bounds.height))
+        let verticalHalf = RoomModelSceneController.fieldOfView * Float.pi / 180 / 2
+        let horizontalHalf = atan(tan(verticalHalf) * width / height)
+        let limitingHalf = min(verticalHalf, horizontalHalf)
+        // Distância em que uma esfera de raio `radius` encosta nas bordas, com folga de 10%.
+        let distance = radius / sin(limitingHalf) * 1.1
+
         let node = activeCamera
         if top {
             node.simdPosition = center + SIMD3<Float>(0, distance, 0)
@@ -170,7 +308,9 @@ struct RoomModelSceneView: UIViewRepresentable {
         view.scene = controller.scene
         view.backgroundColor = UIColor(white: 0.07, alpha: 1)
         view.antialiasingMode = .multisampling4X
-        view.autoenablesDefaultLighting = true
+        // Sem a luz automática: ela ilumina tudo de frente e achata o modelo. As luzes
+        // ficam por conta do controlador.
+        view.autoenablesDefaultLighting = false
         // Girar, deslizar e aproximar com o dedo ou o Apple Pencil.
         view.allowsCameraControl = true
         view.defaultCameraController.interactionMode = .orbitTurntable
@@ -188,14 +328,21 @@ struct RoomModelScreen: View {
     let scanID: String
     let scanName: String
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var controller = RoomModelSceneController()
     @State private var models: [RoomModelFile] = []
     @State private var selected: RoomModelFile? = nil
     @State private var isLoading = false
     @State private var errorText: String? = nil
     @State private var dimensionsText = ""
+    @State private var legend: [RoomSurfaceKind] = []
     @State private var previewRequest: PreviewRequest? = nil
     @State private var shareRequest: ShareRequest? = nil
+
+    /// iPhone em pé: largura compacta. Botões só com ícone e painel enxuto.
+    private var isCompact: Bool {
+        return sizeClass == .compact
+    }
 
     var body: some View {
         ZStack {
@@ -207,7 +354,7 @@ struct RoomModelScreen: View {
                                        systemImage: "cube.transparent",
                                        description: Text("Este item não tem arquivos .usdz. Eles são gravados ao salvar uma captura na aba Cômodo."))
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     if models.count > 1 {
                         modelPicker
                     }
@@ -225,7 +372,7 @@ struct RoomModelScreen: View {
                     }
                     bottomBar
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, isCompact ? 8 : 16)
                 .padding(.vertical, 8)
             }
         }
@@ -239,10 +386,8 @@ struct RoomModelScreen: View {
                 }
             }
         }
-        .sheet(item: $previewRequest) { request in
-            QuickLookPreview(url: request.url)
-                .ignoresSafeArea()
-        }
+        // Quick Look em tela cheia, com o botão "OK" do sistema para sair do AR.
+        .quickLookPreview(PreviewRequest.urlBinding($previewRequest))
         .sheet(item: $shareRequest) { request in
             ActivityView(urls: request.urls)
                 .presentationDetents([.medium, .large])
@@ -257,9 +402,9 @@ struct RoomModelScreen: View {
                         load(model)
                     } label: {
                         Text(model.title)
-                            .font(.callout.weight(.medium))
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 36)
+                            .font(isCompact ? .footnote.weight(.medium) : .callout.weight(.medium))
+                            .padding(.horizontal, isCompact ? 8 : 12)
+                            .frame(minHeight: 34)
                     }
                     .buttonStyle(.bordered)
                     .tint(selected == model ? Color.accentColor : Color.gray)
@@ -267,78 +412,87 @@ struct RoomModelScreen: View {
                     .disabled(isLoading)
                 }
             }
-            .padding(8)
+            .padding(6)
         }
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             if !dimensionsText.isEmpty {
-                VStack(spacing: 2) {
-                    Text(dimensionsText)
-                        .font(.callout.monospacedDigit())
+                Text(dimensionsText)
+                    .font((isCompact ? Font.footnote : Font.callout).monospacedDigit())
+                if !isCompact {
                     Text("Largura × comprimento × altura · medidas aproximadas")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    actions
+            if !legend.isEmpty {
+                legendRow
+            }
+            HStack(spacing: isCompact ? 6 : 10) {
+                actionButton("3D", icon: "cube", prominent: false) {
+                    controller.showView(top: false)
                 }
-                VStack(spacing: 8) {
-                    actions
+                actionButton("De cima", icon: "square.grid.3x3", prominent: false) {
+                    controller.showView(top: true)
                 }
+                actionButton("Ver em AR", icon: "arkit", prominent: true) {
+                    if let selected = selected {
+                        previewRequest = PreviewRequest(url: selected.url)
+                    }
+                }
+                .disabled(selected == nil)
+                actionButton("Compartilhar", icon: "square.and.arrow.up", prominent: false) {
+                    if let selected = selected {
+                        shareRequest = ShareRequest(urls: [selected.url])
+                    }
+                }
+                .disabled(selected == nil)
             }
         }
-        .padding(12)
+        .padding(isCompact ? 8 : 12)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
+    private var legendRow: some View {
+        HStack(spacing: isCompact ? 8 : 12) {
+            ForEach(legend, id: \.title) { kind in
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(Color(kind.color))
+                        .frame(width: 9, height: 9)
+                    Text(kind.title)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// No iPhone em pé o botão mostra só o ícone; o nome continua para leitores de tela.
     @ViewBuilder
-    private var actions: some View {
-        Button {
-            controller.showView(top: false)
-        } label: {
-            Label("3D", systemImage: "cube")
-                .frame(minHeight: 36)
-        }
-        .buttonStyle(.bordered)
-        .hoverEffect(.lift)
-
-        Button {
-            controller.showView(top: true)
-        } label: {
-            Label("De cima", systemImage: "square.grid.3x3")
-                .frame(minHeight: 36)
-        }
-        .buttonStyle(.bordered)
-        .hoverEffect(.lift)
-
-        Button {
-            if let selected = selected {
-                previewRequest = PreviewRequest(url: selected.url)
+    private func actionButton(_ title: String, icon: String, prominent: Bool, action: @escaping () -> Void) -> some View {
+        let label = Label(title, systemImage: icon)
+            .labelStyle(AdaptiveLabelStyle(iconOnly: isCompact))
+            .frame(minWidth: isCompact ? 44 : nil, minHeight: isCompact ? 40 : 36)
+        if prominent {
+            Button(action: action) {
+                label
             }
-        } label: {
-            Label("Ver em AR", systemImage: "arkit")
-                .frame(minHeight: 36)
-        }
-        .buttonStyle(.borderedProminent)
-        .hoverEffect(.lift)
-        .disabled(selected == nil)
-
-        Button {
-            if let selected = selected {
-                shareRequest = ShareRequest(urls: [selected.url])
+            .buttonStyle(.borderedProminent)
+            .hoverEffect(.lift)
+            .accessibilityLabel(title)
+        } else {
+            Button(action: action) {
+                label
             }
-        } label: {
-            Label("Compartilhar", systemImage: "square.and.arrow.up")
-                .frame(minHeight: 36)
+            .buttonStyle(.bordered)
+            .hoverEffect(.lift)
+            .accessibilityLabel(title)
         }
-        .buttonStyle(.bordered)
-        .hoverEffect(.lift)
-        .disabled(selected == nil)
     }
 
     private func load(_ model: RoomModelFile) {
@@ -356,6 +510,7 @@ struct RoomModelScreen: View {
                 DispatchQueue.main.async {
                     controller.show(loaded)
                     dimensionsText = controller.dimensionsText
+                    legend = controller.foundKinds
                     isLoading = false
                     AppLog.info(.app, "Modelo do cômodo aberto: \(url.lastPathComponent) dimensões=\(dimensionsText)")
                 }
@@ -366,6 +521,23 @@ struct RoomModelScreen: View {
                     errorText = "Não foi possível abrir o modelo: \(text)"
                     isLoading = false
                 }
+            }
+        }
+    }
+}
+
+/// Mostra ícone e texto, ou só o ícone.
+struct AdaptiveLabelStyle: LabelStyle {
+    let iconOnly: Bool
+
+    @ViewBuilder
+    func makeBody(configuration: Configuration) -> some View {
+        if iconOnly {
+            configuration.icon
+        } else {
+            HStack(spacing: 6) {
+                configuration.icon
+                configuration.title
             }
         }
     }

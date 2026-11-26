@@ -106,8 +106,24 @@ struct QuickLookPreview: UIViewControllerRepresentable {
     }
 }
 
-/// Arquivo a mostrar no Quick Look (precisa ser identificável para o `.sheet(item:)`).
+/// Arquivo a mostrar no Quick Look.
 struct PreviewRequest: Identifiable {
     let id = UUID()
     let url: URL
+
+    /// Adapta o pedido para o `.quickLookPreview(_:)` do SwiftUI, que quer um `URL?`.
+    ///
+    /// Usamos esse modificador, e não o `QLPreviewController` dentro de um `.sheet`, porque
+    /// ele abre o Quick Look em tela cheia com o botão "OK" do sistema. Dentro do `.sheet`
+    /// o botão não aparecia e não havia como sair do modo AR.
+    static func urlBinding(_ request: Binding<PreviewRequest?>) -> Binding<URL?> {
+        return Binding<URL?>(
+            get: { request.wrappedValue?.url },
+            set: { newValue in
+                if newValue == nil {
+                    request.wrappedValue = nil
+                }
+            }
+        )
+    }
 }
