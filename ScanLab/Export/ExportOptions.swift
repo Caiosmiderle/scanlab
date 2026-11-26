@@ -132,6 +132,8 @@ struct ExportOptions {
     var reduce: Bool
     /// Suavizar o ruído do sensor.
     var smooth: Bool
+    /// Girar a saída para as paredes ficarem paralelas aos eixos.
+    var alignToWalls: Bool
 
     /// Componentes com menos triângulos que isto são removidos.
     static let smallComponentFaces = 40
@@ -153,7 +155,7 @@ struct ExportOptions {
     /// Resumo curto para o log e para o `meta.json`.
     var summary: String {
         let names = ExportFormat.allCases.filter { formats.contains($0) }.map { $0.rawValue }.joined(separator: ",")
-        return "formatos=\(names) eixo=\(axis.rawValue) cor=\(colorize) oclusão=\(useOcclusion) soldar=\(weld) limpar=\(removeSmallComponents) reduzir=\(reduce) suavizar=\(smooth) textura=\(texture.rawValue) nuvem=\(cloudDensity.rawValue)"
+        return "formatos=\(names) eixo=\(axis.rawValue) cor=\(colorize) oclusão=\(useOcclusion) soldar=\(weld) limpar=\(removeSmallComponents) reduzir=\(reduce) suavizar=\(smooth) alinhar=\(alignToWalls) textura=\(texture.rawValue) nuvem=\(cloudDensity.rawValue)"
     }
 
     /// Estimativa grosseira do tempo de processamento, em segundos.
@@ -215,7 +217,8 @@ extension AppSettings {
                              cloudDensity: density,
                              texture: texture,
                              reduce: boolSetting(SettingsKeys.reduceMesh, false),
-                             smooth: boolSetting(SettingsKeys.smoothMesh, false))
+                             smooth: boolSetting(SettingsKeys.smoothMesh, false),
+                             alignToWalls: boolSetting(SettingsKeys.alignToWalls, true))
     }
 
     static func boolSetting(_ key: String, _ fallback: Bool) -> Bool {

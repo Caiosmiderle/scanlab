@@ -19,6 +19,28 @@ struct RoomResult: Identifiable {
 /// - `outputs/apartamento-<id>.usdz`: todos os cômodos juntos (se houver mais de um)
 /// - `outputs/planta-<id>.svg`: planta baixa com cotas e áreas
 enum RoomScanSaver {
+    /// Grava a planta SVG com as paredes alinhadas aos eixos da folha.
+    ///
+    /// O `plan.json` continua no sistema de coordenadas original (o do RoomPlan); só o
+    /// desenho é girado, para a planta não sair torta.
+    static func writeAlignedPlan(_ rooms: [PlanRoom], title: String, to url: URL) throws {
+        let angle = PlanAlignment.wallAngle(rooms: rooms)
+        let aligned = rooms.map { $0.rotated(angle: angle) }
+        let svg = FloorPlanSVG.render(rooms: aligned, options: FloorPlanOptions(title: title))
+        try Data(svg.utf8).write(to: url, options: .atomic)
+        AppLog.info(.export, "Planta \(url.lastPathComponent): alinhamento=\(String(format: "%.1f", angle * 180 / Float.pi)) graus")
+    }
+
+    /// Refaz a planta SVG de um item já salvo, a partir do `plan.json`, agora alinhada.
+    /// Serve para os cômodos escaneados antes do alinhamento existir.
+    static func regeneratePlan(scanID: String) throws {
+        let store = ScanStore.shared
+        let data = try Data(contentsOf: store.directory(for: scanID).appendingPathComponent("plan.json"))
+        let rooms = try JSONDecoder().decode([PlanRoom].self, from: data)
+        let title = store.loadMeta(id: scanID)?.name ?? "Planta"
+        try writeAlignedPlan(rooms, title: title, to: store.outputsDirectory(for: scanID).appendingPathComponent("planta-\(scanID).svg"))
+    }
+
     static func save(_ results: [RoomResult]) async throws -> ScanMeta {
         let started = Date()
         let store = ScanStore.shared
@@ -75,8 +97,7 @@ enum RoomScanSaver {
             let now = Date()
             let title = results.count == 1 ? "Cômodo \(nameFormatter.string(from: now))" : "Planta \(nameFormatter.string(from: now))"
 
-            let svg = FloorPlanSVG.render(rooms: planRooms, options: FloorPlanOptions(title: title))
-            try Data(svg.utf8).write(to: outputs.appendingPathComponent("planta-\(id).svg"), options: .atomic)
+            try writeAlignedPlan(planRooms, title: title, to: outputs.appendingPathComponent("planta-\(id).svg"))
 
             let meta = ScanMeta(id: id,
                                 name: title,

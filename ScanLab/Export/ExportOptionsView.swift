@@ -18,6 +18,7 @@ struct ExportOptionsView: View {
     @AppStorage(SettingsKeys.textureProfile) private var textureRaw: String = TextureProfile.off.rawValue
     @AppStorage(SettingsKeys.reduceMesh) private var reduce: Bool = false
     @AppStorage(SettingsKeys.smoothMesh) private var smooth: Bool = false
+    @AppStorage(SettingsKeys.alignToWalls) private var alignToWalls: Bool = true
 
     var body: some View {
         Form {
@@ -51,8 +52,11 @@ struct ExportOptionsView: View {
                     Text("Z (CAD, CloudCompare, Revit)").tag(UpAxis.zUp.rawValue)
                     Text("Y (ARKit, Blender)").tag(UpAxis.yUp.rawValue)
                 }
+                Toggle("Alinhar às paredes", isOn: $alignToWalls)
             } header: {
                 Text("Eixo")
+            } footer: {
+                Text("Alinhar gira o modelo para as paredes ficarem paralelas aos eixos. Sem isso, ele sai na direção em que o aparelho estava no começo do scan, quase sempre torto.")
             }
 
             Section {

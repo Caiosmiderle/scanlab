@@ -53,6 +53,12 @@ opções ficam salvas e valem também para o export automático ao finalizar uma
 Outras opções:
 
 - **Eixo:** Z para cima (CAD) ou Y para cima (ARKit). GLB, glTF e USDZ são sempre Y.
+- **Alinhar às paredes** (ligado por padrão): o modelo sai girado para as paredes ficarem
+  paralelas aos eixos. Sem isso ele sai na direção em que o aparelho estava no começo do
+  scan, quase sempre torto. O visualizador, o editor e o modelo do cômodo também mostram
+  tudo alinhado, e a caixa de dimensões mede as paredes, não a diagonal. A planta SVG do
+  cômodo sai alinhada; cômodos antigos têm "Refazer planta alinhada". O USDZ do RoomPlan
+  é gravado pelo próprio sistema e continua no sistema de coordenadas original.
 - **Nuvem:** só os vértices da malha, ou densa (pontos espalhados sobre as faces a cada
   5, 2 ou 1 cm).
 - **Limpeza:** soldar vértices duplicados na divisa dos blocos da malha; remover pedaços

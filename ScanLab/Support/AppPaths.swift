@@ -85,6 +85,8 @@ enum SettingsKeys {
     static let textureProfile = "textureProfile"
     static let reduceMesh = "reduceMesh"
     static let smoothMesh = "smoothMesh"
+    /// Exportar girado para as paredes ficarem paralelas aos eixos.
+    static let alignToWalls = "alignToWalls"
 }
 
 /// Leitura dos ajustes com os valores padrão da especificação.

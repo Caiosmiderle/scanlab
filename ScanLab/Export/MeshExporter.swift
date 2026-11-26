@@ -103,6 +103,11 @@ enum MeshExporter {
             cleanupNotes += " reduzida de \(before) para \(mesh.faceCount) faces"
         }
         AppLog.info(.export, "Limpeza do scan \(scanID): \(cleanupNotes)")
+
+        // Ângulo das paredes, medido na malha limpa e completa (antes de reduzir).
+        // O giro só é aplicado depois da cor e da textura, que dependem das poses das
+        // câmeras no sistema de coordenadas original do scan.
+        let alignAngle: Float = options.alignToWalls ? PlanAlignment.wallAngle(mesh: mesh) : 0
         guard mesh.faceCount > 0 else {
             throw ExportError.emptyMesh
         }
@@ -133,6 +138,18 @@ enum MeshExporter {
             }
         }
         try check(cancel)
+
+        // Alinha às paredes: gira tudo em torno do eixo vertical para as paredes ficarem
+        // paralelas a X e Z (e Y, no Z para cima). A nuvem de pontos é montada depois, a
+        // partir da malha já girada, então sai alinhada também.
+        if alignAngle != 0 {
+            mesh.rotateAboutVertical(angle: alignAngle)
+            if var turned = textured {
+                turned.mesh.rotateAboutVertical(angle: alignAngle)
+                textured = turned
+            }
+        }
+        AppLog.info(.export, "Scan \(scanID): alinhamento às paredes=\(options.alignToWalls ? "sim" : "não") ângulo=\(String(format: "%.1f", alignAngle * 180 / Float.pi)) graus")
 
         let outputs = store.outputsDirectory(for: scanID)
         try AppPaths.ensureDirectory(outputs)

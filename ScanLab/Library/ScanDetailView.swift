@@ -86,6 +86,7 @@ struct ScanDetailView: View {
     @State private var shareRequest: ShareRequest? = nil
     @State private var zippingKind: String? = nil
     @State private var shareError: String? = nil
+    @State private var planNotice: String? = nil
 
     private var scan: ScanMeta? {
         return store.scans.first { $0.id == scanID }
@@ -179,6 +180,22 @@ struct ScanDetailView: View {
             } label: {
                 Label("Ver modelo 3D", systemImage: "cube.transparent")
                     .font(.headline)
+            }
+            Button {
+                do {
+                    try RoomScanSaver.regeneratePlan(scanID: scan.id)
+                    planNotice = "Planta refeita, alinhada às paredes."
+                    refreshFiles()
+                } catch {
+                    planNotice = "Não foi possível refazer a planta: \(error.localizedDescription)"
+                }
+            } label: {
+                Label("Refazer planta alinhada", systemImage: "square.grid.3x3.topleft.filled")
+            }
+            if let planNotice = planNotice {
+                Text(planNotice)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             infoRow("Data", scan.createdAt.formatted(date: .abbreviated, time: .shortened))
             ForEach(scan.rooms ?? [], id: \.name) { summary in
